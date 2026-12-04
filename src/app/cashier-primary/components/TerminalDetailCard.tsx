@@ -9,6 +9,7 @@ import {
   Unlock,
   Lock,
 } from "lucide-react";
+import { PAYMENT_METHODS, PaymentQrCard } from "@/components/PaymentQrCard";
 
 interface TerminalDetailCardProps {
   activeTerminalId: string;
@@ -208,8 +209,8 @@ export function TerminalDetailCard({
               <label className="block text-xs font-bold text-zinc-500 uppercase mb-1">
                 Payment Method
               </label>
-              <div className="grid grid-cols-5 gap-2">
-                {["cash", "gcash", "maya", "maribank", "card"].map((m) => (
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                {PAYMENT_METHODS.map((m) => (
                   <button
                     key={m}
                     onClick={() =>
@@ -228,6 +229,11 @@ export function TerminalDetailCard({
                   </button>
                 ))}
               </div>
+              <PaymentQrCard
+                method={tData.paymentMethod}
+                subtotal={subtotal}
+                compact
+              />
             </div>
 
             {tData.paymentMethod === "cash" && (

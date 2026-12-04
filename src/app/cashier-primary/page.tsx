@@ -206,7 +206,7 @@ export default function CashierPrimaryPage() {
         );
         if (emergencyKey) setSelectedTerminalId(emergencyKey);
       }
-      // Payment method hotkeys
+      // Payment method hotkeys (A = Cash, S = GCash, D = Maya, Z = MariBank, X = BDO, C = PNB)
       else if (key === "a") {
         e.preventDefault();
         setPayment("cash");
@@ -224,7 +224,10 @@ export default function CashierPrimaryPage() {
         setPayment("maribank");
       } else if (key === "x") {
         e.preventDefault();
-        setPayment("card");
+        setPayment("bdo");
+      } else if (key === "c") {
+        e.preventDefault();
+        setPayment("pnb");
       }
       // Action hotkeys
       else if (key === "i") {

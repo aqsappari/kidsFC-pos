@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React from "react";
 import {
   ShoppingCart,
   Plus,
@@ -10,7 +10,7 @@ import {
   CheckCircle2,
   AlertTriangle,
 } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
+import { PAYMENT_METHODS, PaymentQrCard } from "@/components/PaymentQrCard";
 
 export interface CartItem {
   productId: string;
@@ -18,7 +18,7 @@ export interface CartItem {
   unitPrice: number;
   originalPrice: number;
   quantity: number;
-  maxStock?: number; // Optional stock cap passed from product/variant
+  maxStock?: number;
 }
 
 interface CartContentProps {
@@ -35,87 +35,6 @@ interface CartContentProps {
   toggleReadyForCheckout: () => void;
   editingOrderId?: string;
   onCloseMobile?: () => void;
-}
-
-const GCASH_QR_PAYLOAD = process.env.NEXT_PUBLIC_GCASH_QR_PAYLOAD || "";
-
-function crc16CcittFalse(input: string): string {
-  let crc = 0xffff;
-  for (let i = 0; i < input.length; i++) {
-    crc ^= input.charCodeAt(i) << 8;
-    for (let bit = 0; bit < 8; bit++) {
-      if (crc & 0x8000) {
-        crc = ((crc << 1) ^ 0x1021) & 0xffff;
-      } else {
-        crc = (crc << 1) & 0xffff;
-      }
-    }
-  }
-  return crc.toString(16).toUpperCase().padStart(4, "0");
-}
-
-function buildEmvQrWithAmount(basePayload: string, amount: number): string {
-  if (!basePayload) return "";
-  if (!(amount > 0)) return basePayload;
-
-  const amountStr = amount.toFixed(2);
-  const amountLen = String(amountStr.length).padStart(2, "0");
-  const tag54 = `54${amountLen}${amountStr}`;
-
-  // Parse top-level TLV tags (excluding trailing tag 63 CRC)
-  const tags: Array<{ id: string; value: string }> = [];
-  let cursor = 0;
-
-  while (cursor + 4 <= basePayload.length) {
-    const id = basePayload.slice(cursor, cursor + 2);
-    const len = parseInt(basePayload.slice(cursor + 2, cursor + 4), 10);
-    if (Number.isNaN(len) || cursor + 4 + len > basePayload.length) {
-      break;
-    }
-    const value = basePayload.slice(cursor + 4, cursor + 4 + len);
-    cursor += 4 + len;
-
-    if (id === "63") break;
-    if (id === "54") continue; // Replace any existing amount tag
-
-    // Switch initiation method from static ("11") to dynamic ("12") for fixed amounts
-    if (id === "01" && value === "11") {
-      tags.push({ id: "01", value: "12" });
-    } else {
-      tags.push({ id, value });
-    }
-  }
-
-  // Insert tag 54 right after currency (tag 53), or before tag 58/59/60/61, or at the end
-  const currencyIdx = tags.findIndex((t) => t.id === "53");
-  const insertAt =
-    currencyIdx !== -1
-      ? currencyIdx + 1
-      : tags.findIndex((t) => ["58", "59", "60", "61"].includes(t.id));
-
-  const tag54Entry = { id: "54", value: amountStr };
-  if (insertAt !== -1) {
-    tags.splice(insertAt, 0, tag54Entry);
-  } else {
-    tags.push(tag54Entry);
-  }
-
-  // Fallback if basePayload wasn't valid TLV
-  if (tags.length === 0) {
-    const withoutCrc = basePayload.replace(/6304[0-9A-Fa-f]{4}$/, "");
-    const bodyWith54 = withoutCrc.includes("5802PH")
-      ? withoutCrc.replace("5802PH", `${tag54}5802PH`)
-      : `${withoutCrc}${tag54}`;
-    const prefix = `${bodyWith54}6304`;
-    return `${prefix}${crc16CcittFalse(prefix)}`;
-  }
-
-  const rebuiltBody = tags
-    .map((t) => `${t.id}${String(t.value.length).padStart(2, "0")}${t.value}`)
-    .join("");
-
-  const prefixWith6304 = `${rebuiltBody}6304`;
-  return `${prefixWith6304}${crc16CcittFalse(prefixWith6304)}`;
 }
 
 export function CartContent({
@@ -135,11 +54,6 @@ export function CartContent({
 }: CartContentProps) {
   const hasStockIssue = cart.some(
     (item) => item.maxStock !== undefined && item.quantity > item.maxStock,
-  );
-
-  const dynamicGcashPayload = useMemo(
-    () => buildEmvQrWithAmount(GCASH_QR_PAYLOAD, subtotal),
-    [subtotal],
   );
 
   return (
@@ -293,8 +207,8 @@ export function CartContent({
           <label className="block text-[10px] font-bold text-zinc-500 uppercase mb-1">
             Payment Method
           </label>
-          <div className="grid grid-cols-4 gap-1">
-            {["cash", "gcash", "maya", "card"].map((m) => (
+          <div className="grid grid-cols-3 gap-1.5">
+            {PAYMENT_METHODS.map((m) => (
               <button
                 key={m}
                 disabled={isReadyForCheckout}
@@ -310,40 +224,7 @@ export function CartContent({
             ))}
           </div>
 
-          {paymentMethod === "gcash" && (
-            <div className="mt-3 p-3 rounded-2xl bg-[#007DFE] text-white flex flex-col items-center text-center shadow-sm animate-in fade-in duration-150">
-              <span className="text-[11px] font-extrabold tracking-wide uppercase mb-2">
-                Scan to Pay via GCash
-              </span>
-
-              {dynamicGcashPayload ? (
-                <div className="bg-white p-2.5 rounded-xl shadow-xs">
-                  <QRCodeSVG
-                    value={dynamicGcashPayload}
-                    size={150}
-                    level="M"
-                    marginSize={1}
-                  />
-                </div>
-              ) : (
-                <div className="bg-white/15 px-3 py-4 rounded-xl text-[11px] font-medium">
-                  Missing <code>NEXT_PUBLIC_GCASH_QR_PAYLOAD</code> in env
-                </div>
-              )}
-
-              <p className="text-[11px] font-extrabold mt-2 tracking-wide">
-                AH**D QU**I S.
-              </p>
-              <p className="text-[10px] text-blue-100">
-                Mobile No.: +63 955 382 ••••
-              </p>
-              {subtotal > 0 && (
-                <p className="text-[11px] font-bold bg-white/15 px-2.5 py-0.5 rounded-full mt-1.5">
-                  Fixed Amount: ₱{subtotal.toFixed(2)}
-                </p>
-              )}
-            </div>
-          )}
+          <PaymentQrCard method={paymentMethod} subtotal={subtotal} />
         </div>
 
         <div className="pt-2 border-t border-zinc-200 flex justify-between items-center text-lg font-extrabold">
